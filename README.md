@@ -1,0 +1,84 @@
+# Metacritic Game Scraper
+
+A Python web scraping project that automates the collection of ranked video game metadata from Metacritic and exports the results to a structured CSV dataset. It combines browser automation, HTML parsing and tabular data processing in a single data collection pipeline.
+
+## Features
+
+- Automates Chrome navigation using Selenium, including cookie consent dismissal and pagination.
+- Parses rendered HTML with Beautiful Soup and the lxml parser.
+- Collects game metadata across 21 catalogue pages, targeting approximately 500 entries.
+- Builds a Pandas DataFrame for each page and exports the results incrementally to CSV.
+
+## Technologies
+
+| Technology | Purpose |
+| --- | --- |
+| Python | Application logic |
+| Selenium | Browser automation and page navigation |
+| Beautiful Soup | HTML parsing and CSS-based extraction |
+| lxml | HTML parsing backend |
+| Pandas | Tabular data processing and CSV export |
+
+## Requirements
+
+- Python 3.9 or later, compatible with the versions listed in `requirements.txt`.
+- Google Chrome and a compatible Chrome WebDriver (Selenium Manager can typically resolve the driver automatically).
+- Internet access and a graphical desktop environment.
+
+## Installation
+
+Clone the repository and enter its root directory:
+
+```bash
+git clone https://github.com/AmirrezaBah/metacritic-game-scraper.git
+cd metacritic-game-scraper
+```
+
+A virtual environment is recommended. Install the dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip install lxml
+```
+
+The original requirements file does not list lxml, so it must be installed separately.
+
+## Usage
+
+Run the script from the repository root:
+
+```bash
+python main.py
+```
+
+The script opens the Metacritic game catalogue in Chrome, dismisses the cookie prompt, extracts the data on each page and navigates to the next page. It writes the results to `top_500_games_data.csv` in the working directory. An existing CSV is overwritten when the first page is successfully processed; subsequent pages are appended without repeated headers.
+
+## Output schema
+
+| Column | Description |
+| --- | --- |
+| Ranking | Position in the displayed catalogue |
+| Title | Video game title |
+| Description | Game description displayed on the catalogue page |
+| Metascore | Numeric critic review score |
+| Release Date | Release date as displayed by Metacritic |
+
+The CSV is generated at runtime and is not included in the repository. The exact number of records and the rankings depend on the catalogue returned by the website.
+
+## Project structure
+
+| File | Responsibility |
+| --- | --- |
+| `main.py` | Browser initialization, page navigation, HTML extraction, DataFrame construction and CSV export |
+| `requirements.txt` | Pinned versions of the original Python dependencies |
+| `.gitignore` | Git exclusion rules |
+
+## Implementation notes and limitations
+
+The script uses fixed delays and site-specific CSS/XPath selectors. Changes to Metacritic's layout, cookie banner, pagination or score format can require maintenance. The implementation assumes the extracted fields are aligned and numeric rankings and scores are available; it does not implement retries, missing-value handling or deduplication. The page count is fixed rather than determined dynamically, and the script attempts to advance after each processed page, including the last one. Chrome may remain open because the driver uses detached mode.
+
+This is a site-specific educational data collection project, not a general-purpose scraping framework. Before running it, check the website's applicable terms and automated-access rules, and use it responsibly. The source code does not establish a guaranteed or currently validated dataset size.
+
+## Author
+
+Amirreza Bahmani
