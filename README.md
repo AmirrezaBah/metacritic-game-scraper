@@ -6,8 +6,8 @@ A Python web scraping project that automates the collection of ranked video game
 
 - Automates Chrome navigation using Selenium, including cookie consent dismissal and pagination.
 - Parses rendered HTML with Beautiful Soup and the lxml parser.
-- Collects game metadata across 21 catalogue pages, targeting approximately 500 entries.
-- Builds a Pandas DataFrame for each page and exports the results incrementally to CSV.
+- Collects up to 500 ranked games across a maximum of 21 catalogue pages.
+- Builds a Pandas DataFrame for each page, handles missing fields, and exports unique records incrementally to CSV.
 
 ## Technologies
 
@@ -69,7 +69,7 @@ Run the script from the repository root:
 python main.py
 ```
 
-The script opens the Metacritic game catalogue in Chrome, dismisses the cookie prompt, extracts the data on each page and navigates to the next page. It writes the results to `top_500_games_data.csv` in the working directory. An existing CSV is overwritten when the first page is successfully processed; subsequent pages are appended without repeated headers.
+The script opens the Metacritic game catalogue in Chrome, dismisses the cookie prompt if present, extracts records per game card and navigates to the next page. It writes the results to `top_500_games_data.csv` in the working directory. An existing CSV is overwritten when the first page is successfully processed; subsequent pages are appended without repeated headers. Progress is printed to the console, and Chrome is closed when the script finishes or encounters an error. If a later page fails, previously exported rows remain available.
 
 ## Output schema
 
@@ -93,9 +93,11 @@ The CSV is generated at runtime and is not included in the repository. The exact
 
 ## Implementation notes and limitations
 
-The script uses fixed delays and site-specific CSS/XPath selectors. Changes to Metacritic's layout, cookie banner, pagination or score format can require maintenance. The implementation assumes the extracted fields are aligned and numeric rankings and scores are available; it does not implement retries, missing-value handling or deduplication. The page count is fixed rather than determined dynamically, and the script attempts to advance after each processed page, including the last one. Chrome may remain open because the driver uses detached mode.
+The script uses Selenium explicit waits for the optional cookie prompt, game records, and navigation, with a fixed delay between page requests. Records are parsed individually so that a missing description, release date, or score cannot misalign the data. Missing optional fields are exported as empty values; cards without a numeric ranking or title are skipped. Duplicate ranking/title pairs are excluded.
 
-This is a site-specific educational data collection project, not a general-purpose scraping framework. Before running it, check the website's applicable terms and automated-access rules, and use it responsibly. The source code does not establish a guaranteed or currently validated dataset size.
+The scraper stops after 500 unique records or 21 pages. If the browser, pagination or parsing fails, an error or incomplete export message is printed instead of claiming a complete dataset. The CSS/XPath selectors still depend on Metacritic's website layout and may require future maintenance. The code does not bypass access restrictions or implement retry loops.
+
+This is a site-specific educational data collection project, not a general-purpose scraping framework. Before running it, check the website's applicable terms and automated-access rules, and use it responsibly. Successful extraction from the current live website has not been validated.
 
 ## Author
 
