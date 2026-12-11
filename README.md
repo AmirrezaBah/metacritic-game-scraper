@@ -21,7 +21,7 @@ A Python web scraping project that automates the collection of ranked video game
 
 ## Requirements
 
-- Python 3.9 or later, compatible with the versions listed in `requirements.txt`.
+- Python 3.11 or 3.12 is recommended for the pinned dependencies.
 - Google Chrome and a compatible Chrome WebDriver (Selenium Manager can typically resolve the driver automatically).
 - Internet access and a graphical desktop environment.
 
@@ -34,14 +34,32 @@ git clone https://github.com/AmirrezaBah/metacritic-game-scraper.git
 cd metacritic-game-scraper
 ```
 
-A virtual environment is recommended. Install the dependencies:
+Create an isolated virtual environment:
+
+```bash
+python -m venv .venv
+```
+
+On Windows (PowerShell):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+On Linux or macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+Install all required Python packages and check dependency consistency:
 
 ```bash
 python -m pip install -r requirements.txt
-python -m pip install lxml
+python -m pip check
 ```
 
-The original requirements file does not list lxml, so it must be installed separately.
+All direct Python dependencies, including the lxml parser, are declared in `requirements.txt`.
 
 ## Usage
 
@@ -70,7 +88,7 @@ The CSV is generated at runtime and is not included in the repository. The exact
 | File | Responsibility |
 | --- | --- |
 | `main.py` | Browser initialization, page navigation, HTML extraction, DataFrame construction and CSV export |
-| `requirements.txt` | Pinned versions of the original Python dependencies |
+| `requirements.txt` | Pinned versions of all direct Python dependencies |
 | `.gitignore` | Git exclusion rules |
 
 ## Implementation notes and limitations
