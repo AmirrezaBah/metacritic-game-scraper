@@ -1,90 +1,138 @@
 from bs4 import BeautifulSoup
 from selenium import webdriver
 from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.common.exceptions import TimeoutException, WebDriverException
 import time
 import pandas as pd
 
-#Sleep for n Seconds Function
-def web_driver_sleep(seconds = 1):
-    time.sleep(seconds)
+METACRITIC_URL = 'https://www.metacritic.com/browse/game/'
+OUTPUT_FILE = 'top_500_games_data.csv'
+MAX_PAGES = 21
+MAX_GAMES = 500
+TITLE_SELECTOR = '.c-finderProductCard_titleHeading'
+NEXT_SELECTOR = 'span.c-navigationPagination_item--next'
+COLUMNS = ['Ranking', 'Title', 'Description', 'Metascore', 'Release Date']
 
-#Metacritics Top Rated Games URL
-metacritic_url = "https://www.metacritic.com/browse/game/"
 
-#Initializing Chrome Options Object
-chrome_options = webdriver.ChromeOptions()
-chrome_options.add_experimental_option('detach', True)
+def text_of(element, selector):
+    tag = element.select_one(selector)
+    return tag.get_text(strip=True) if tag else None
 
-#Initializing Web Driver
-web_driver = webdriver.Chrome(options = chrome_options)
 
-#Open Web Page
-web_driver.get(url = metacritic_url)
+def number_or_none(value):
+    try:
+        return int(value.rstrip('.')) if value else None
+    except ValueError:
+        return None
 
-#Sleep (To Make Sure that the Page is Shown Before Trying to Click on Button)
-web_driver_sleep(seconds = 2)
 
-#Reject Cookies
-reject_cookies_button = web_driver.find_element(by = By.XPATH,
-                                                value = '//button[text()="Reject All"]')
-reject_cookies_button.click()
+def extract_games(html):
+    """Extract one record per game card, preserving missing fields."""
+    soup = BeautifulSoup(html, 'lxml')
+    games = []
+    for heading in soup.select(TITLE_SELECTOR):
+        card = heading.find_parent(class_=lambda value: value in (
+            'c-finderProductCard', 'c-finderProductCard_container'))
+        if card is None:
+            continue
+        ranking = number_or_none(text_of(heading, 'span:nth-of-type(1)'))
+        title = text_of(heading, 'span:nth-of-type(2)')
+        if ranking is None or not title:
+            continue
+        games.append({
+            'Ranking': ranking,
+            'Title': title,
+            'Description': text_of(card, 'div.c-finderProductCard_description span'),
+            'Metascore': number_or_none(text_of(card, 'div.c-siteReviewScore span')),
+            'Release Date': text_of(card, 'div.c-finderProductCard_meta .u-text-uppercase'),
+        })
+    return games
 
-#Sleep
-web_driver_sleep()
 
-#Page Number Enumerator
-page_number = 1
+def page_signature(games):
+    return tuple((game['Ranking'], game['Title']) for game in games)
 
-#Open (or Create from Scratch) a .CSV File
-try:
-    with open("top_500_games_data.csv") as file:
-        pass
-except FileNotFoundError:
-    with open("top_500_games_data.csv", mode = 'w') as file:
-        pass
 
-complete_age_rating_series = pd.Series([])
+def wait_for_games(driver, previous=()):
+    def new_page(browser):
+        games = extract_games(browser.page_source)
+        return games if games and page_signature(games) != previous else False
+    return WebDriverWait(driver, 20).until(new_page)
 
-while page_number <= 21:
-    #Scrape Data from the Web Page
-    page_content = web_driver.page_source
-    soup = BeautifulSoup(page_content, 'lxml')
-    #Get Game Ranking
-    game_ranking_tag = soup.select(selector = ".c-finderProductCard_titleHeading span:nth-of-type(1)")
-    game_ranking = [int(ranking.text.strip(".")) for ranking in game_ranking_tag]
-    #Get Game Title
-    game_title_tag = soup.select(selector = ".c-finderProductCard_titleHeading span:nth-of-type(2)")
-    game_title = [title.text.strip(".") for title in game_title_tag]
-    #Get Game Release Date
-    game_release_tag = soup.select(selector = "div.c-finderProductCard_meta .u-text-uppercase")
-    game_release = [date.text.strip() for date in game_release_tag]
-    #Get Game Description
-    game_description_tag = soup.select(selector = "div.c-finderProductCard_description span")
-    game_description = [description.text.strip() for description in game_description_tag]
-    #Get Game Rating
-    game_rating_tag = soup.select(selector = "div.c-siteReviewScore span")
-    game_rating = [int(rating.text.strip()) for rating in game_rating_tag]
 
-    #Create DataFrame to Add
-    games_in_page_df = pd.DataFrame({'Ranking' : game_ranking,
-                                     'Title' : game_title,
-                                     'Description' : game_description,
-                                     'Metascore' : game_rating,
-                                     'Release Date' : game_release})
-    if page_number == 1:
-        games_in_page_df.to_csv('top_500_games_data.csv', index = False)
-    else:
-        games_in_page_df.to_csv('top_500_games_data.csv', header = False, mode = 'a',
-                                index = False)
-    #Sleep
-    web_driver_sleep(seconds = 4)
+def main():
+    driver = None
+    seen = set()
+    count = 0
 
-    #Go to Next Page
-    next_page_arrow = web_driver.find_element(by = By.CSS_SELECTOR,
-                                              value = "span.c-navigationPagination_item--next")
-    # noinspection PyUnresolvedReferences
-    next_page_arrow.click()
-    #Increase Page Number
-    page_number += 1
-    #Sleep
-    web_driver_sleep(seconds = 2)
+    try:
+        # Selenium Manager locates a compatible Chrome WebDriver when available.
+        driver = webdriver.Chrome()
+        driver.get(METACRITIC_URL)
+
+        # The cookie prompt may not appear in every browsing session.
+        try:
+            WebDriverWait(driver, 4).until(EC.element_to_be_clickable(
+                (By.XPATH, '//button[text()="Reject All"]'))).click()
+        except TimeoutException:
+            pass
+
+        games = wait_for_games(driver)
+        for page_number in range(1, MAX_PAGES + 1):
+            # Avoid duplicate records and retain the original output columns.
+            rows = []
+            for game in games:
+                key = (game['Ranking'], game['Title'])
+                if key not in seen:
+                    seen.add(key)
+                    rows.append(game)
+                if count + len(rows) >= MAX_GAMES:
+                    break
+
+            if not rows:
+                print(f'No new ranked games on page {page_number}; stopping.')
+                return 1
+
+            frame = pd.DataFrame(rows, columns=COLUMNS)
+            frame['Metascore'] = frame['Metascore'].astype('Int64')
+            frame.to_csv(OUTPUT_FILE, index=False, mode='w' if count == 0 else 'a',
+                         header=count == 0, encoding='utf-8')
+            count += len(rows)
+            print(f'Page {page_number}: {count} games exported.')
+
+            if count >= MAX_GAMES or page_number == MAX_PAGES:
+                break
+
+            # Retain a modest delay between requests and wait for new results.
+            time.sleep(4)
+            previous = page_signature(games)
+            next_button = WebDriverWait(driver, 10).until(
+                EC.element_to_be_clickable((By.CSS_SELECTOR, NEXT_SELECTOR)))
+            next_button.click()
+            games = wait_for_games(driver, previous)
+
+        print(f'Exported {count} games to {OUTPUT_FILE}.')
+        if count < MAX_GAMES:
+            print(f'Collected fewer than the target of {MAX_GAMES} games.')
+        return 0
+
+    except (WebDriverException, OSError) as error:
+        print(f'Scraping stopped: {error}')
+        if count:
+            print(f'The CSV contains {count} games exported before the error.')
+        else:
+            print('No games were exported; an existing CSV has not been deliberately cleared.')
+        return 1
+
+    finally:
+        if driver is not None:
+            try:
+                driver.quit()
+            except WebDriverException:
+                pass
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
